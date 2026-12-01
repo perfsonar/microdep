@@ -55,13 +55,8 @@ import yaml
 
 #Tweaks for comparing final status of traceroute
 f_reduction = 0.5 #From 0 to 1. If set to 0, alarm is reset every time a normal occurence is seen.
-#f_swapping = 30 #Amount of traceroutes a state has to have been in the lead to be declared the normal state
-#f_swapping_min = 5 #The minimum amount of traceroutes a state has to have been in the lead lately to be or keep being declared the normal state
 f_majority = 30 #How many more traceroutes than second place a state has to have to be declared the normal state.
-#f_freshness = 0.12 #From 0 to 1. If set to 1, traceroutes used to determine normality are never outdated.
 f_max_state_counter = 1000 # Maximum value for state counters (i.e. a kind of window size). Counters are all to be decreased if one reach this value.
-#f_wsensitivity = 3 #Amount of traceroutes in an anomalous report before printing a warning.
-#f_csensitivity = 2 #Amount of traceroutes in an anomalous report before printing a summary.
 f_csensitivity = 1 #Amount of traceroutes in an anomalous report before printing a summary.
 
 #Tweaks for comparing the length of traceroutes. NOT CURRENTLY IN USE
@@ -635,7 +630,7 @@ def prepare_db(cursor, param):
         cursor.execute("CREATE UNIQUE INDEX idx_key1 ON routes (unique_pair)")
         cursor.execute(('COMMIT'));
     except Exception as err:
-        if param['verbose'] > 1: 
+        if param['verbose'] > 2: 
             print("Warning: Failed to create table 'routes'")
             if param['dbtype'] == 'postgresql':
                 print_psycopg2_exception(err)
@@ -661,7 +656,7 @@ def prepare_db(cursor, param):
         cursor.execute("CREATE UNIQUE INDEX idx_key2 ON jumps (unique_pair, hop)")
         cursor.execute(('COMMIT'));
     except Exception as err:
-        if param['verbose'] > 1: 
+        if param['verbose'] > 2: 
             print("Warning: Failed to create table 'jumps'")
             if param['dbtype'] == 'postgresql':
                 print_psycopg2_exception(err)
@@ -2818,7 +2813,7 @@ def read(path, srchost, srcdate, mode="batch", thread=0, starttime=0):
                 if MICRODEPLOG:
                     traceroutes[time]["src"] = resolver.get_ip(srchost)
                     traceroutes[time]["dst"] = resolver.get_ip(dsthost)
-                    tracesummary.set_current_pair(traceroutes[time]["src"] + "/" + traceroutes[time]["dst"], time, thread)
+                    tracesummary.set_current_pair(traceroutes[time]["src"] + "/" + traceroutes[time]["dst"] + "/" + run_type, time, thread)
                 elif PERFSONARLOG:
                     if ps_command["ipversion"] is None:
                         if param["verbose"] > 2:
@@ -2845,7 +2840,7 @@ def read(path, srchost, srcdate, mode="batch", thread=0, starttime=0):
                         run_type = "tcp"
                     traceroutes[time]["src"] = resolver.get_ip(ps_command["src"])
                     traceroutes[time]["dst"] = resolver.get_ip(ps_command["dst"])
-                    tracesummary.set_current_pair(traceroutes[time]["src"] + "/" + traceroutes[time]["dst"], time, thread)
+                    tracesummary.set_current_pair(traceroutes[time]["src"] + "/" + traceroutes[time]["dst"] + "/" + run_type, time, thread)
                     tracesummary.set_pstestid(ps_testid)
                 else:
                     if param['verbose'] > 2:
