@@ -4184,15 +4184,15 @@ function load_coords(network, service, goal){
 			    var p={ id: "", name: "Unknown", lat: 0, lon: 0, ip: "n/a"};
 			    p.id = result.responses[r].aggregations.nodes.buckets[n].key;
 			    if (typeof result.responses[r].aggregations.nodes.buckets[n].city.buckets[0] != "undefined" ) {
-				p.name = result.responses[r].aggregations.nodes.buckets[n].city.buckets.at(-1).key;  // Grab last city in list
+				p.name = result.responses[r].aggregations.nodes.buckets[n].city.buckets.at(0).key;  // Grab most seen city 
 			    } else { p.name = p.id; }			       
 			    if (typeof result.responses[r].aggregations.nodes.buckets[n].lat.buckets[0] != "undefined")
-				p.lat = result.responses[r].aggregations.nodes.buckets[n].lat.buckets.at(-1).key ?? 0 ; // Get last value seen
+				p.lat = result.responses[r].aggregations.nodes.buckets[n].lat.buckets.at(0).key ?? 0 ; // Get most seen value
 			    if (typeof result.responses[r].aggregations.nodes.buckets[n].lon.buckets[0] != "undefined") 
-				p.lon = result.responses[r].aggregations.nodes.buckets[n].lon.buckets.at(-1).key ?? 0 ; // Get last value seen
+				p.lon = result.responses[r].aggregations.nodes.buckets[n].lon.buckets.at(0).key ?? 0 ; // Get most seen value
 			    if (typeof result.responses[r].aggregations.nodes.buckets[n].ip.buckets[0] != "undefined") { 
-				reg_ip_adr(p.id, result.responses[r].aggregations.nodes.buckets[n].ip.buckets.at(-1).key );  // Register last ip in list
-				p.ip = result.responses[r].aggregations.nodes.buckets[n].ip.buckets.at(-1).key;
+				reg_ip_adr(p.id, result.responses[r].aggregations.nodes.buckets[n].ip.buckets.at(0).key );  // Get most seen ip 
+				p.ip = result.responses[r].aggregations.nodes.buckets[n].ip.buckets.at(0).key;
 			    }
 			    let point_already_loaded = points.find(o => o.id === p.id);
 			    if (! point_already_loaded) { points.push( p); }
