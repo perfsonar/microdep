@@ -1336,6 +1336,11 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
     let rtt_lengths = true;
     try { rtt_lengths = localStorage.getItem('microdep-tracetree-rttlen') !== '0'; } catch (_) { /* private mode */ }
 
+    // "Names" in Traceroute variants (#332): hop names instead of addresses
+    let show_names = false;
+    try { show_names = localStorage.getItem('microdep-tracetree-names') === '1'; } catch (_) { /* private mode */ }
+    let variant_names = {};   // address -> name, as the archive gives it
+
     // How the topology is laid out. "layered" puts every node in the row of
     // its hop, top down, with no physics: the path reads as the chain it
     // is, the drawing is the same every time, and the nodes can still be
@@ -2935,11 +2940,19 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
             }
             variants[idx].samples.push(shot);
         }
+        variant_names = {};
+        for (const shot of tr_data) {
+            for (const hop of shot.val) {
+                if (hop.ip && hop.hostname && !variant_names[hop.ip]) variant_names[hop.ip] = hop.hostname;
+            }
+        }
 
         // Pass 2 — render. Variants are placed in a responsive grid so the
         // compact tables flow side-by-side (multiple per row) instead of
         // stacking, matching the original web UI.
-        let html = '<h2>Traceroute variants</h2>';
+        let html = '<div class="trace-variants-head"><h2>Traceroute variants</h2>' +
+            '<button type="button" class="knapp trace-names-btn" id="' + id + '-names" aria-pressed="' + show_names + '"' +
+            ' title="Show the hop names the archive has instead of the addresses">Names</button></div>';
         html += '<div class="trace-variants-grid">';
         variants.forEach(function (v, i) {
             html += '<div class="trace-variant-block" data-variant="' + i + '">';
@@ -2992,6 +3005,31 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
         trace_el.innerHTML = html;
         wire_repeats_toggle(trace_el);
         wire_compare(trace_el, variants);
+        const names_btn = el('names');
+        names_btn.addEventListener('click', function () {
+            show_names = !show_names;
+            names_btn.setAttribute('aria-pressed', show_names);
+            try { localStorage.setItem('microdep-tracetree-names', show_names ? '1' : '0'); } catch (_) {}
+            trace_el.querySelectorAll('td[data-ip]').forEach(function (td) {
+                const ip = td.dataset.ip, name = variant_names[ip];
+                td.innerHTML = show_names ? name_html(name) : escapeHtml(ip);
+                td.title = show_names ? ip : name;
+            });
+        });
+    }
+
+    // Address cell: a named hop shows its name on mouse-over, or with "Names" on the address
+    function addr_td(ip, text, cls) {
+        const name = ip ? variant_names[ip] : undefined;
+        let attrs = cls ? ' class="' + cls + '"' : '';
+        if (!name) return '<td' + attrs + '>' + escapeHtml(text) + '</td>';
+        attrs += ' data-ip="' + escapeHtml(ip) + '" title="' + escapeHtml(show_names ? ip : name) + '"';
+        return '<td' + attrs + '>' + (show_names ? name_html(name) : escapeHtml(text)) + '</td>';
+    }
+
+    // a long name wraps after its dots
+    function name_html(name) {
+        return escapeHtml(name).split('.').join('.<wbr>');
     }
 
     // Wire expand/collapse for "N more samples" badges
@@ -3220,7 +3258,7 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
                 const hop = c.by_ttl[ttl];
                 const ip = (hop && hop.ip) ? hop.ip : '—';
                 const rtt = (hop && hop.rtt !== undefined) ? hop.rtt.toFixed(1) : '—';
-                html += '<td class="addr">' + escapeHtml(ip) + '</td>';
+                html += addr_td(hop && hop.ip, ip, 'addr');
                 html += '<td class="num">' + rtt + '</td>';
             });
             html += '</tr>';
@@ -3243,7 +3281,7 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
             if (hop.ttl > last_ttl) break;
             html += '<tr>' +
                       '<td>' + escapeHtml(hop.ttl) + '</td>' +
-                      '<td>' + escapeHtml(hop.ip) + '</td>' +
+                      addr_td(hop.ip, hop.ip) +
                       '<td class="num">' + (hop.rtt !== undefined ? hop.rtt.toFixed(1) : '') + '</td>' +
                     '</tr>';
         }
