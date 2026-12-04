@@ -712,7 +712,7 @@ sub emit_json{
 	$hostname{$src_adr{$id}}=$from;
     }
     my $datems=timestamp( $tunix);
-
+    
     my $head= {
 	"\@date" => $datems,
 	"timestamp"=> $tunix * 1.0,
@@ -722,7 +722,12 @@ sub emit_json{
 	"from"=> $from, "to"=> $to,
 	"from_adr" => $src_adr{$id},
 	"to_adr" => $dst_adr{$id},
-        "ana_tool" => "gap-ana" };
+        "ana_tool" => "gap-ana"};
+
+    # Add geoip data (but only if available)
+    $head->{'from_geo'} = $geopos{$src_adr{$id}} if ( exists $geopos{$src_adr{$id}}{'ip'} );
+    $head->{'to_geo'} = $geopos{$dst_adr{$id}} if ( exists $geopos{$dst_adr{$id}}{'ip'} );
+    
     # $new{keys %$json} = values %$json;
     my $new={ %$head, %$json }; # a reference to hash
 
@@ -2246,8 +2251,8 @@ sub emit_topology_json{
         "test_type" => "latencybg",
     };
     # Add geoip data (but only if available)
-    $json->{'from_geo'} = $geopos{$src_adr{$id}} if ( exists $geopos{$src_adr{$id}}{'ip'} );
-    $json->{'to_geo'} = $geopos{$dst_adr{$id}} if ( exists $geopos{$dst_adr{$id}}{'ip'} );
+    #$json->{'from_geo'} = $geopos{$src_adr{$id}} if ( exists $geopos{$src_adr{$id}}{'ip'} );
+    #$json->{'to_geo'} = $geopos{$dst_adr{$id}} if ( exists $geopos{$dst_adr{$id}}{'ip'} );
 
     emit_json($json, $id, time()); 
 }
