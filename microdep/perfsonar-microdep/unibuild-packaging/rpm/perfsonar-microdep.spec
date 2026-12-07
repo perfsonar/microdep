@@ -401,6 +401,9 @@ done
 # Reload web server config
 systemctl reload httpd.service || true
 
+# Restart some service(s)
+systemctl restart logrotate.service || true
+
 %post map
 # Add Microdep button on main grafana dashboard (if not already present)  REMARK: TEMPORARY BE REMOVED 
 if [ -e /usr/lib/perfsonar/grafana/dashboards/toolkit/perfsonar-main.json-temporary-removed ]; then
@@ -485,6 +488,8 @@ systemctl daemon-reload || true
 %postun logstash
 # Reload web server (since web configs have been uninstalled)
 systemctl reload httpd.service || true
+# Restart service(s) since config has changed
+systemctl restart logrotate.service || true
 
 %postun map
 # Reload web server (since web configs have been uninstalled)
