@@ -1336,10 +1336,11 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
     let rtt_lengths = true;
     try { rtt_lengths = localStorage.getItem('microdep-tracetree-rttlen') !== '0'; } catch (_) { /* private mode */ }
 
-    // "Names" in Traceroute variants (#332): hop names instead of addresses
+    // "Show names" in Traceroute variants (#332): hop names instead of addresses
     let show_names = false;
     try { show_names = localStorage.getItem('microdep-tracetree-names') === '1'; } catch (_) { /* private mode */ }
     let variant_names = {};   // address -> name, as the archive gives it
+    let variants_unfit = false;   // variant boxes not yet sized to their tables
 
     // How the topology is laid out. "layered" puts every node in the row of
     // its hop, top down, with no physics: the path reads as the chain it
@@ -2951,8 +2952,8 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
         // compact tables flow side-by-side (multiple per row) instead of
         // stacking, matching the original web UI.
         let html = '<div class="trace-variants-head"><h2>Traceroute variants</h2>' +
-            '<button type="button" class="knapp trace-names-btn" id="' + id + '-names" aria-pressed="' + show_names + '"' +
-            ' title="Show the hop names the archive has instead of the addresses">Names</button></div>';
+            '<button type="button" class="knapp" id="' + id + '-names" title="Hops without a name in the archive keep their address">' +
+            (show_names ? 'Show addresses' : 'Show names') + '</button></div>';
         html += '<div class="trace-variants-grid">';
         variants.forEach(function (v, i) {
             html += '<div class="trace-variant-block" data-variant="' + i + '">';
@@ -3008,17 +3009,38 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
         const names_btn = el('names');
         names_btn.addEventListener('click', function () {
             show_names = !show_names;
-            names_btn.setAttribute('aria-pressed', show_names);
+            names_btn.textContent = show_names ? 'Show addresses' : 'Show names';
             try { localStorage.setItem('microdep-tracetree-names', show_names ? '1' : '0'); } catch (_) {}
             trace_el.querySelectorAll('td[data-ip]').forEach(function (td) {
                 const ip = td.dataset.ip, name = variant_names[ip];
                 td.innerHTML = show_names ? name_html(name) : escapeHtml(ip);
                 td.title = show_names ? ip : name;
             });
+            variants_unfit = true;
+            fit_variant_boxes();
         });
+        variants_unfit = true;
+        fit_variant_boxes();
     }
 
-    // Address cell: a named hop shows its name on mouse-over, or with "Names" on the address
+    // Every variant box is wide enough for the widest table (names wrapped at dots), so none sticks out
+    function fit_variant_boxes() {
+        const trace_el = el('trace');
+        const grid = trace_el && trace_el.querySelector('.trace-variants-grid');
+        if (!grid || grid.offsetParent === null) return;   // hidden: sized when shown
+        variants_unfit = false;
+        let w = 0;
+        grid.querySelectorAll('table.trace-variant').forEach(function (t) {
+            t.style.width = 'min-content';
+            w = Math.max(w, t.getBoundingClientRect().width);
+            t.style.width = '';
+        });
+        const cs = getComputedStyle(grid.firstElementChild);
+        w += parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+        grid.style.setProperty('--variant-min', Math.ceil(w) + 'px');
+    }
+
+    // Address cell: a named hop shows its name on mouse-over, or with "Show names" on the address
     function addr_td(ip, text, cls) {
         const name = ip ? variant_names[ip] : undefined;
         let attrs = cls ? ' class="' + cls + '"' : '';
@@ -4048,6 +4070,12 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
     });
     bind_paths_controls();
     bind_tline_controls();
+    // a hidden pane has no widths: the variant boxes are sized once it is shown
+    if (window.ResizeObserver) {
+        const trace_ro = new ResizeObserver(function () { if (variants_unfit) fit_variant_boxes(); });
+        trace_ro.observe(el('trace'));
+        cleanups.push(function () { trace_ro.disconnect(); });
+    }
 
     // The tree container is sized by CSS now: its grid row fills the tab, so the
     // graph follows the window instead of being pinned to 55% of the viewport
