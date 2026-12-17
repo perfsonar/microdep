@@ -547,6 +547,8 @@ function openLinkPanel(content, linkSource) {
         // every open, so it needs re-binding each time).
         var swapBtn = body.querySelector('#linkSwapBtn');
         if (swapBtn) swapBtn.addEventListener('click', swap_panel_direction);
+        var listBtn = body.querySelector('.event-list-btn');
+        if (listBtn && listBtn._show) listBtn._show();
         // Sparkline render at CLICK time (not in link_popup, which runs at
         // link-draw time against detached canvases). The render fn itself
         // waits via rAF for the panel to settle to a non-zero size before
@@ -1057,45 +1059,47 @@ function update_legend(title, threshes){
     }
 }
 
+// Mode of the event list in the link panel, the same for every link (#343)
+var event_list_mode = 'top';   // 'top' (the ten largest), 'all' or 'hide'
+
 function gap_popup( containerDiv, link){
     const button = document.createElement("button");
-    button.className = "knapp";
-    let etype = parms.event;
-    let etypeLabel = (event_desc[etype] || etype);
-    button.textContent = "Top " + etypeLabel;
-    button.onclick = function(event) {
-	let idiv;
-	let etag = 'event ' + parms.event + ' ' + parms.date + ' ' + parms.period;
-	if ( this[etag]){
-	    idiv = this[etag];
-	    if ( this.innerText.substr(0,4) == 'Hide'){
-		idiv.style.display = "none";
-		this.innerText='Top';
-	    } else {
-		idiv.style.display = "block";
-		if ( this.innerText.substr(0,3) == 'All'){
-		    idiv.innerHTML=gap_list( link.from, link.to, idiv['hits'+parms.event] );
-		    this.innerText='Hide';
-		} else {
-		    idiv.innerHTML=gap_list( link.from, link.to, idiv['hits'+parms.event], 10, 'num_desc');
-		    this.innerText='All';
-		}
-	    }
-	    this.innerText += ' ' + etypeLabel;
-	    var sortables = idiv.getElementsByClassName('sortable');
-	    if (sortables.length > 0) sorttable.makeSortable( sortables[0] );
-	} else {
+    button.className = "knapp event-list-btn";
+    let etypeLabel = (event_desc[parms.event] || parms.event);
+    let idiv = null, etag = null;
+    // The button names the next mode
+    function label() { button.innerText = { top: 'All', all: 'Hide', hide: 'Top' }[event_list_mode] + ' ' + etypeLabel; }
+    // Shows the list as event_list_mode says, fetching it the first time
+    function show() {
+	label();
+	if (event_list_mode === 'hide') { if (idiv) idiv.style.display = "none"; return; }
+	if (!idiv) {
 	    idiv = document.createElement("div");
 	    idiv.classList.add("sprettopp");
 	    // Append results div to the parent card, not the button container
 	    var parentCard = containerDiv.closest ? containerDiv.closest('.panel-card') : containerDiv.parentElement;
-	    if (parentCard) parentCard.appendChild(idiv);
-	    else containerDiv.appendChild(idiv);
-	    this[etag]=idiv;
-	    get_peer_data( link.from, link.to, idiv);
-	    this.innerText='All ' + etypeLabel;
+	    (parentCard || containerDiv).appendChild(idiv);
 	}
+	idiv.style.display = "block";
+	let tag = 'event ' + parms.event + ' ' + parms.date + ' ' + parms.period;
+	if (etag !== tag) {
+	    etag = tag; idiv.innerHTML = ''; delete idiv['hits' + parms.event];
+	    get_peer_data( link.from, link.to, idiv, show);
+	    return;
+	}
+	let hits = idiv['hits' + parms.event];
+	if (!hits) return;   // the answer calls show() again
+	if (hits.length === 0) { idiv.textContent = 'No events in this period'; return; }
+	idiv.innerHTML = gap_list( link.from, link.to, hits, event_list_mode === 'all' ? 0 : 10, 'num_desc');
+	var sortables = idiv.getElementsByClassName('sortable');
+	if (sortables.length > 0) sorttable.makeSortable( sortables[0] );
     }
+    button.onclick = function() {
+	event_list_mode = { top: 'all', all: 'hide', hide: 'top' }[event_list_mode];
+	show();
+    };
+    button._show = show;   // openLinkPanel() shows the list when the panel opens
+    label();
     containerDiv.appendChild(button);
 }
 
@@ -4522,7 +4526,7 @@ function harvest_ip_name(summary){
 function log_summary(summary){ for (let i=0; i<summary.length; i++){ console.log( summary[i]._source.from + "-" + summary[i]._source.to ); } }
 function present_table( parameters, div, data){}
 
-function get_peer_data(from, to, div){
+function get_peer_data(from, to, div, done){
     var data=[];
     let tz_start = start; let tz_end = end;   // the map's own window (no time zone shift)
     var url="elastic-get-date-type.pl?net=" + parms.net + "&index=" + event_index[parms.event] + "&event_type=" + parms.event + "&start=" + tz_start + "&end=" + tz_end + "&from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
@@ -4533,12 +4537,9 @@ function get_peer_data(from, to, div){
 	    if (!jQuery.isEmptyObject(resp.error)) { console.log("        (\"" + resp.error.msg  + "\")");}
 	    return;
 	}
-        if (resp.hits && resp.hits.total.value > 0){
-            let html=gap_list( from, to, resp.hits.hits, 10, 'num_desc');
-            div.innerHTML = html; div['hits'+parms.event] = resp.hits.hits;
-            sorttable.makeSortable( div.getElementsByClassName('sortable')[0] );
-            // panel auto-updates, no need for popup update
-        } else { $("#error").text(hhmmss(new Date()) + " : No " + parms.event + " data for " + $("#datepicker").val() + " " + $("#period_input").val() + ";;"); }
+        // done() draws the list, or says there are no events
+        div['hits'+parms.event] = (resp.hits && resp.hits.total.value > 0) ? resp.hits.hits : [];
+        done();
     }).fail( function(e, textStatus, error ) { console.log("failed to get data from server :" + textStatus + ", " + error); });
 }
 
