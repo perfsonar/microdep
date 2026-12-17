@@ -2155,6 +2155,8 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
                 esmond_json.push(esmond_tr);
             }
         }
+        // the archive answers in no particular order; Hop stats and the variants read it as time order (#340)
+        esmond_json.sort(function (a, b) { return a.ts - b.ts; });
         return esmond_json;
     }
 
