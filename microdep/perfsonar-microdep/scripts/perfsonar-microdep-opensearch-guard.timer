@@ -2,11 +2,11 @@
 Description=Periodically ensure the Microdep OpenSearch read grant is present
 
 [Timer]
-# A few minutes after boot, then every 15 minutes. Persistent catches up a
-# missed run after downtime. So a grant wiped by an upgrade is restored within
-# ~15 min automatically.
+# A few minutes after boot, then every 15 minutes by the clock, so a grant wiped
+# by an upgrade is restored within ~15 min. (OnUnitActiveSec counted from the
+# service's last run, which systemd forgets on a reload: the timer then stopped.)
 OnBootSec=3min
-OnUnitActiveSec=15min
+OnCalendar=*:0/15
 RandomizedDelaySec=60
 Persistent=true
 
