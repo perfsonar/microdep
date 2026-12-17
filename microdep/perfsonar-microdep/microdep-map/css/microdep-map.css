@@ -2241,10 +2241,10 @@ body.tracetree-maximized .tracetree-scale-float,
     word-break: break-all;
 }
 
-/* Router Details: several values in a row, each with its small label; long names wrap (not nowrap as div.graph cells) */
+/* Router Details: several values in a row, each under its small label; long names wrap (not nowrap as div.graph cells) */
 .tracetree-popup-body .tracetree-popup-table td { white-space: normal; }
-.tracetree-popup-body .tt-part { display: inline-block; white-space: nowrap; margin-left: .8em; }
-.tracetree-popup-body .tt-sub { color: var(--c-text-3); font-size: .72rem; }
+.tracetree-popup-body .tt-part { display: inline-flex; flex-direction: column; align-items: flex-end; vertical-align: top; white-space: nowrap; margin-left: .8em; }
+.tracetree-popup-body .tt-sub { color: var(--c-text-3); font-size: .72rem; line-height: 1.2; }
 
 .tracetree-popup-close {
     background: none;
