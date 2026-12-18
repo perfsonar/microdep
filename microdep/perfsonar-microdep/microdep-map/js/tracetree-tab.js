@@ -1438,9 +1438,40 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
         return s;
     }
 
-    // `val` is what the archive holds for the hop (its name is a PTR record)
-    function trf(label, val) {
-        return '<tr><th>' + label + '<td>' + escapeHtml(val);
+    // Help texts of the Hop stats columns (#344)
+    const HOP_HELP = {
+        hop: 'Hop number (TTL) on the path',
+        router: 'Router name from the archive (its PTR record), else its address',
+        avg: 'Average round-trip time to this router (ms)',
+        min: 'Shortest round-trip time to this router (ms)',
+        max: 'Longest round-trip time to this router (ms)',
+        sdv: 'Standard deviation of the round-trip time (ms)',
+        loss: 'Share of the traces that got no answer at this hop number',
+        seen: 'Number of traces in which this router answered at this hop',
+        address: 'Address that answered at this hop',
+        start: 'First time this router answered at this hop (day hh:mm:ss)',
+        end: 'Last time this router answered at this hop (day hh:mm:ss)',
+        error: 'Error the router returned, if any'
+    };
+
+    // Per hop number: the share (%) of traces with no answer there, as text
+    function hop_loss(tree) {
+        const answered = {}, pct = {};
+        for (const s of tree.stats) answered[s.hop] = (answered[s.hop] || 0) + s.seen;
+        tree.loss.forEach(function (_, h) { answered[h] = answered[h] || 0; });   // hops where nothing answered
+        for (const h in answered) {
+            const lost = tree.loss[h] || 0;
+            pct[h] = lost ? (100 * lost / (lost + answered[h])).toFixed(1) : '0';
+        }
+        return pct;
+    }
+
+    // A popup row with its help text: one value, or [small label, value] pairs side by side, label above (values from the archive)
+    function popup_row(label, help, parts) {
+        const cell = parts.length === 1 ? escapeHtml(parts[0][1]) : parts.map(function (p) {
+            return '<span class="tt-part"><span class="tt-sub">' + (p[0] || '&nbsp;') + '</span>' + escapeHtml(p[1]) + '</span>';
+        }).join(' ');
+        return '<tr title="' + escapeHtml(help) + '"><th>' + label + '</th><td>' + cell + '</td></tr>';
     }
 
     function txtf(label, val, decimals) {
@@ -2063,6 +2094,13 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
         }
     }
 
+    // A trace time as Start/End show it (day hh:mm:ss)
+    function seen_time(ts) {
+        const d = new Date(ts * 1000);
+        return pad(d.getDate(), 2) + ' ' + pad(d.getHours(), 2) + ':'
+            + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2);
+    }
+
     function update_stats(hopid, hop, ts, stats, stats_ix, w) {
         let ix;
         if (hopid in stats_ix) {
@@ -2089,9 +2127,7 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
             stats[ix].router = hop.hostname;
         }
 
-        let d = new Date(ts * 1000);
-        let t = pad(d.getDate(), 2) + ' ' + pad(d.getHours(), 2) + ':'
-            + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2);
+        let t = seen_time(ts);
         if (typeof stats[ix].first_seen === "undefined") {
             stats[ix].first_seen = t;
         }
@@ -2860,7 +2896,10 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
 
         let table_id = id + '-stats-table';
         html += '<table id="' + table_id + '" class="sortable">'
-            + '<thead><th>Hop<th>Router<th>Avg ms<th>Min<th>Max<th>Sdv<th>Loss%<th>Seen<th>Address<th>Start<th>End<th>Error</thead><tbody>';
+            + '<thead><tr>' + [['Hop', 'hop'], ['Router', 'router'], ['Avg ms', 'avg'], ['Min', 'min'], ['Max', 'max'], ['Sdv', 'sdv'],
+                ['Loss%', 'loss'], ['Seen', 'seen'], ['Address', 'address'], ['Start', 'start'], ['End', 'end'], ['Error', 'error']]
+                .map(function (c) { return '<th title="' + HOP_HELP[c[1]] + '">' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>';
+        const loss = hop_loss(data);
 
         let phop;
         let sorted = data.stats.slice();
@@ -2886,12 +2925,7 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
                 + '<td class="num">' + point.max.toFixed(1) + '</td>'
                 + '<td class="num">' + point.sdv.toFixed(1) + '</td>';
             html += '<td class="num">';
-            if (point.hop !== phop) {
-                if (data.loss[point.hop])
-                    html += escapeHtml(data.loss[point.hop]);
-                else
-                    html += '0';
-            }
+            if (hops !== '') html += loss[point.hop];   // on the hop's first row
             html += '<td class="num">' + point.seen + '</td>'
                 + '<td>' + escapeHtml(point.address) + '</td>'
                 + '<td>' + escapeHtml(point.first_seen) + '</td>'
@@ -3343,24 +3377,54 @@ export function tracetree_tab(div_id, from, to, time_start, time_end, options = 
 
     function format_popup(adr, pointer) {
         if (!in_slice || !in_slice.tree) return;
-        $.each(in_slice.tree.stats, function () {
-            if (this.address === adr) {
-                let html = '<table class="tracetree-popup-table">'
-                    + trf('router', this.router)
-                    + trf('address', this.address)
-                    + trf('hop', this.hop)
-                    + trf('avg', typeof this.avg === 'number' ? this.avg.toFixed(1) : this.avg)
-                    + trf('min', typeof this.min === 'number' ? this.min.toFixed(1) : this.min)
-                    + trf('max', typeof this.max === 'number' ? this.max.toFixed(1) : this.max)
-                    + trf('sdv', typeof this.sdv === 'number' ? this.sdv.toFixed(1) : this.sdv)
-                    + trf('loss', this.loss)
-                    + trf('seen', this.seen)
-                    + trf('collapses', this.collapses || '')
-                    + '</table>';
-                show_popup(html, true, pointer);
-                return false; // break
+        const s = in_slice.tree.stats.find(function (st) { return st.address === adr; });
+        if (!s) return format_popup_other(adr);
+        const ms = function (v) { return typeof v === 'number' ? v.toFixed(1) : v; };
+        // every Hop stats value, RTTs in one row and seen/start/end in another (#344)
+        let html = '<table class="tracetree-popup-table">'
+            + popup_row('Router', HOP_HELP.router, [['', s.router]])
+            + popup_row('Address', HOP_HELP.address, [['', s.address]])
+            + popup_row('Hop', 'Hop number (TTL) on the path, and the share of traces with no answer at that hop',
+                        [['', s.hop], ['loss', hop_loss(in_slice.tree)[s.hop] + '%']])
+            + popup_row('RTT ms', 'Round-trip time to this router in ms: average, minimum, maximum and standard deviation',
+                        [['avg', ms(s.avg)], ['min', ms(s.min)], ['max', ms(s.max)], ['sdv', ms(s.sdv)]])
+            + popup_row('Seen', 'Traces in which this router answered at this hop, and the first and last time it did (day hh:mm:ss)',
+                        [['', s.seen], ['start', s.first_seen], ['end', s.last_seen]]);
+        if (s.return_report) html += popup_row('Error', HOP_HELP.error, [['', s.return_report]]);
+        if (s.collapses) html += popup_row('Collapsed', 'Addresses at this hop drawn as this one node', [['', s.collapses.trim().split('\n').join(', ')]]);
+        show_popup(html + '</table>', true, pointer);
+    }
+
+    // Router Details of the source node and of the no-answer ('<hop>*') nodes, which have no Hop stats row (#344)
+    function format_popup_other(adr) {
+        const tree = in_slice.tree;
+        const no_rtt = [['avg', 'n/a'], ['min', 'n/a'], ['max', 'n/a'], ['sdv', 'n/a']];
+        let html = '<table class="tracetree-popup-table">';
+        if (adr === 'start') {
+            let n = 0, first = Infinity, last = -Infinity;
+            for (const tr of in_slice.tr_data || []) {
+                n += tr.w || 1;
+                first = Math.min(first, tr.ts);
+                last = Math.max(last, tr.ts);
             }
-        });
+            html += popup_row('Source', 'The host the traceroutes are sent from', [['', params.from]])
+                + popup_row('Hop', HOP_HELP.hop, [['', 0]])
+                + popup_row('RTT ms', 'No round-trip time: the traceroutes start here', no_rtt)
+                + popup_row('Traces', 'Traceroutes in this time window, and the first and last of them (day hh:mm:ss)',
+                            [['', n], ['start', n ? seen_time(first) : 'n/a'], ['end', n ? seen_time(last) : 'n/a']]);
+        } else if (/^\d+\*$/.test(adr)) {
+            const hop = parseInt(adr, 10);
+            html += popup_row('Router', 'No router answered at this hop', [['', 'no answer']])
+                + popup_row('Hop', 'Hop number (TTL) on the path, and the share of traces with no answer at that hop',
+                            [['', hop], ['loss', hop_loss(tree)[hop] + '%']])
+                + popup_row('RTT ms', 'No round-trip time: no answer', no_rtt)
+                + popup_row('Seen', 'Traces with no answer at this hop', [['', tree.loss[hop] || 0]]);
+        } else {
+            const popup = el('popup');
+            if (popup) popup.style.display = 'none';
+            return;
+        }
+        show_popup(html + '</table>', true);
     }
 
     function show_popup(content, isHtml /*, pointer (unused, panel is fixed) */) {
